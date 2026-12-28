@@ -1,2 +1,2 @@
-# M-Viagem
+Bora Viajar
 Aplicativo para viagem em grupo
