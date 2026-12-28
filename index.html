@@ -1,0 +1,80 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Bora Viajar</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e4f3e8;--card:#fff;--tx:#123a2c;--ac:#14503c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c241c;--card:#143328;--tx:#e8f6ec;--ac:#2f8a68}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:500 16px 'Baloo 2',system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:auto;padding:16px}h1,h2,h3{font-weight:800;margin:12px 0 8px;text-align:center}
+input,select,button,.btn{font:inherit;width:100%;border-radius:12px;padding:10px;margin:4px 0;border:1px solid var(--ac);background:var(--card);color:var(--tx)}
+button,.btn{display:block;text-align:center;text-decoration:none;font-weight:800;border:0;background:#ffcc29;color:#3a2500;box-shadow:0 4px 0 #b37d00;margin:8px 0;cursor:pointer}
+button:active{transform:translateY(3px)}
+.c{background:var(--card);border-radius:16px;padding:12px;margin:10px 0}
+.capa{height:170px;border-radius:16px;background:var(--g) center/cover;display:flex;align-items:center;justify-content:center;font-size:72px}
+.d{display:grid;grid-template-columns:1fr 1fr;gap:8px}.big{font-size:30px;font-weight:800;text-align:center}
+progress{width:100%;height:18px;accent-color:var(--ac)}#erro{position:fixed;bottom:12px;left:12px;right:12px;background:#b3261e;color:#fff;border-radius:12px;padding:10px;display:none}
+</style></head><body><main id="app"></main><div id="erro"></div><script>
+const T={praia:['Praia','🏖️','#0fa3b1,#ffd166'],cidade:['Cidade','🏙️','#5a4fcf,#f28fad'],resort:['Resort','🍹','#f4845f,#f7b267'],sitio:['Sítio','🐔','#7a9e3b,#d9a441'],parque:['Parque de diversões','🎡','#d7263d,#7b2cbf'],natureza:['Natureza','🌳','#1b6b45,#8fd694'],serra:['Serra','⛰️','#3d5a80,#98c1d9'],roadtrip:['Road trip','🚗','#9c4a1a,#f2a541'],outros:['Outros','🧳','#14503c,#4caf8a']};
+const S={planejamento:['📝','Em planejamento','Os planos estão tomando forma.'],malas:['🧳','Fazer as malas','Hora de separar tudo!'],caminho:['🛣️','A caminho','Boa estrada, o destino espera.'],curtindo:['😎','Curtindo','Aproveite cada minuto!'],embora:['👋','Hora de ir embora','Confira se não ficou nada.'],voltando:['🏠','Voltando pra casa','Avise quando chegar.'],fim:['📸','Acabou-se o que era doce','Ficam as lembranças.']};
+const $=s=>document.querySelector(s),e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const br=d=>d.split('-').reverse().join('/'),opt=(o,i)=>Object.keys(o).map(k=>`<option value="${k}">${o[k][i]}</option>`).join('');
+let token='',D,tela='lista',capa='';try{token=localStorage.viagem||''}catch{}
+const erro=m=>{const x=$('#erro');x.textContent=m;x.style.display='block';setTimeout(()=>x.style.display='none',4000)};
+async function api(r,b={}){const x=await fetch('api/'+r,{method:'POST',headers:{Authorization:token},body:JSON.stringify(b)}),j=await x.json();
+  if(x.status==401){token='';entrada()}if(!x.ok)throw Error(j.erro);return j}
+const tenta=f=>f().catch(x=>erro(x.message));
+const ir=t=>{tela=t;tenta(carrega)};
+async function carrega(){if(!token)return entrada();D=await api('estado');if(tela=='criar')return;const v=D.minhas.find(v=>v.id==tela);v?viagem(v):lista()}
+const acao=(r,b)=>tenta(async()=>{await api(r,b);await carrega()});
+
+function entrada(){$('#app').innerHTML=`<h1>🧳 Bora Viajar</h1><form id="f" class="c"><label>Como gostaria de ser chamado?<input name="apelido" required maxlength="24"></label>
+<input name="codigo" placeholder="Código de acesso (se já usou este apelido)">
+<input name="senha" type="password" placeholder="Senha de administrador" hidden><button>Entrar</button></form>`;
+  const f=$('#f');f.apelido.oninput=()=>{f.senha.hidden=f.apelido.value.trim()!='FeNando';if(f.senha.hidden)f.senha.value=''};
+  f.onsubmit=x=>{x.preventDefault();tenta(async()=>{const r=await api('entrar',Object.fromEntries(new FormData(f)));token=r.token;try{localStorage.viagem=token}catch{}
+    if(r.codigo)alert('Anote seu código para entrar em outro aparelho: '+r.codigo);ir('lista')})}}
+
+const item=v=>`<button onclick="ir('${v.id}')">${T[v.tipo][1]} ${e(v.nome)} · ${S[v.status][1]}</button>`;
+function lista(){const at=D.minhas.filter(v=>v.status!='fim'),ina=D.minhas.filter(v=>v.status=='fim');
+  $('#app').innerHTML=`<h2>Olá, ${e(D.eu)}${D.admin?' (admin)':''}!</h2>${at.map(item).join('')||'<p class="c">Você ainda não está em nenhuma viagem ativa.</p>'}
+  <button onclick="criar()">+ Nova viagem</button>${D.outras.length?'<h3>Pedir para entrar</h3>':''}
+  ${D.outras.map(v=>v.pendente?`<p class="c">⏳ ${e(v.nome)}: aguardando aprovação</p>`:`<button onclick="acao('pedir',{id:'${v.id}'})">${T[v.tipo][1]} ${e(v.nome)}</button>`).join('')}
+  ${ina.length?`<details><summary>Viagens inativas (${ina.length})</summary>${ina.map(item).join('')}</details>`:''}
+  <button onclick="token='';try{delete localStorage.viagem}catch{};entrada()">Sair</button>`}
+
+function periodo(v){const quando=(d,h)=>new Date(d+'T'+(h||'00:00'));
+  const conta=(d,h,n)=>{if(!h)return`<p class="big">${br(d)}</p><p>Data do ${n}</p>`;const m=Math.ceil((quando(d,h)-Date.now())/6e4);
+    return m>0?`<p class="big">${Math.floor(m/1440)}d ${Math.floor(m/60)%24}h ${m%60}min</p><p>para o ${n} (${br(d)} às ${h})</p>`:`<p class="big">É hora do ${n}!</p>`};
+  if(v.status=='malas'||v.status=='caminho')return conta(v.ini,v.hin,'check-in');
+  if(v.status=='embora')return conta(v.fim,v.hout,'check-out');
+  if(v.status=='curtindo'){const a=quando(v.ini,v.hin),b=v.hout?quando(v.fim,v.hout):new Date(v.fim+'T23:59'),p=Math.min(1,Math.max(0,(Date.now()-a)/(b-a)||0));
+    return`<progress value="${p}"></progress><p>${br(v.ini)} → ${br(v.fim)} · ${Math.round(p*100)}%</p>`}
+  if(v.status=='voltando'){const t=Object.keys(v.m).length,c=v.ok.length;return`<div class="d big"><div>🏠 ${c}<br>em casa</div><div>🛣️ ${t-c}<br>na estrada</div></div>
+    ${v.ok.includes(D.k)?'<p>✅ Sua chegada foi confirmada.</p>':`<button onclick="acao('cheguei',{id:'${v.id}'})">Cheguei bem</button>`}`}
+  return`<p class="big">${br(v.ini)} → ${br(v.fim)}</p><p>${v.status=='fim'?'Viagem encerrada':'Datas previstas'}</p>`}
+
+function viagem(v){const t=T[v.tipo],s=S[v.status],g=v.m[D.k].papel=='gestor',P={gestor:'gestor',naogestor:'não gestor',convidado:'convidado'};
+  $('#app').innerHTML=`<button onclick="ir('lista')">← Viagens</button><h1>${e(v.nome)}</h1>
+  <div class="capa" style="--g:${v.capa?`url(${v.capa})`:`linear-gradient(135deg,${t[2]})`}">${v.capa?'':t[1]}</div>
+  <h3>Olá, ${e(D.eu)}! ${s[2]}</h3><div class="c" style="text-align:center"><h2>${s[0]} ${s[1]}</h2>${periodo(v)}</div>
+  ${g&&v.status!='fim'?`<label>Mudar status<select id="st">${opt(S,1).replace(/<option value="fim">.*?<\/option>/,'')}</select></label>`:''}
+  ${v.zap?`<a class="btn" target="_blank" rel="noopener" href="${e(v.zap)}">Grupo do WhatsApp</a>`:''}${v.mapa?`<a class="btn" target="_blank" rel="noopener" href="${e(v.mapa)}">Ver no Google Maps</a>`:''}
+  ${v.status!='fim'?v.ped.map(p=>`<button onclick="acao('aprovar',{id:'${v.id}',quem:this.value})" value="${e(p)}">Aprovar ${e(p)}</button>`).join(''):''}
+  <div class="c"><h3>Integrantes</h3>${Object.values(v.m).map(m=>`<p>${e(m.nome)} · ${P[m.papel]}${m.grupo?` · ${e(m.grupo)}${m.rep?' ⭐':''}`:''}</p>`).join('')}</div>`;
+  const x=$('#st');if(x){x.value=v.status;x.onchange=()=>acao('status',{id:v.id,status:x.value})}}
+
+function criar(){tela='criar';capa='';$('#app').innerHTML=`<button onclick="ir('lista')">← Voltar</button><h2>Nova viagem</h2><form id="f" class="c">
+<input name="nome" placeholder="Nome da viagem" required maxlength="60"><label>Tipo<select name="tipo">${opt(T,0)}</select></label>
+<div class="d"><label>Início<input type="date" name="ini" required></label><label>Fim<input type="date" name="fim" required></label>
+<label>Check-in (opcional)<input type="time" name="hin"></label><label>Check-out (opcional)<input type="time" name="hout"></label></div>
+<label>Status<select name="status">${opt(S,1).replace(/<option value="fim">.*?<\/option>/,'')}</select></label>
+<label>Capa própria (opcional)<input type="file" id="img" accept="image/*"></label>
+<input name="zap" type="url" placeholder="Link do grupo do WhatsApp"><input name="mapa" type="url" placeholder="Link do Google Maps">
+<h3>Integrantes (além de você)</h3><div id="ints"></div><button type="button" id="mais">+ Integrante</button><button>Criar viagem</button></form>`;
+  $('#mais').onclick=()=>$('#ints').insertAdjacentHTML('beforeend',`<div class="c i"><input class="n" placeholder="Apelido"><select class="p"><option value="naogestor">Não gestor</option><option value="gestor">Gestor</option><option value="convidado">Convidado</option></select><input class="g" placeholder="Grupo (opcional)"><label><input type="checkbox" class="r" style="width:auto"> Representa o grupo</label></div>`);
+  $('#img').onchange=async x=>{try{const i=await createImageBitmap(x.target.files[0]),k=Math.min(1,900/i.width),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);capa=c.toDataURL('image/jpeg',.7)}catch{capa='';erro('Não consegui ler essa imagem')}};
+  $('#f').onsubmit=x=>{x.preventDefault();tenta(async()=>{const integrantes=[...document.querySelectorAll('.i')].map(d=>({nome:d.querySelector('.n').value,papel:d.querySelector('.p').value,grupo:d.querySelector('.g').value,rep:d.querySelector('.r').checked}));
+    const r=await api('criar',{...Object.fromEntries(new FormData(x.target)),capa,integrantes});ir(r.id)})}}
+setInterval(()=>{if(token&&tela!='criar'&&document.activeElement.tagName!='SELECT'&&!$('details[open]'))tenta(carrega)},15000);
+tenta(carrega);
+</script></body></html>

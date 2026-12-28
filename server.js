@@ -1,0 +1,64 @@
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
+const ARQ=path.join(process.env.STATE_DIRECTORY||__dirname,'viagens.json'),PORTA=process.env.PORT||8081;
+let db={u:{},v:{}};try{db=JSON.parse(fs.readFileSync(ARQ))}catch(e){if(e.code!='ENOENT')throw e}
+const grava=()=>{fs.writeFileSync(ARQ+'.tmp',JSON.stringify(db));fs.renameSync(ARQ+'.tmp',ARQ)};
+const id=()=>crypto.randomBytes(8).toString('hex'),hash=s=>crypto.createHash('sha256').update(String(s)).digest('hex');
+const txt=(s,n=60)=>String(s||'').trim().slice(0,n),chave=s=>txt(s,24).toLowerCase();
+const exige=(c,m)=>{if(!c)throw Error(m)};
+const TIPOS=['praia','cidade','resort','sitio','parque','natureza','serra','roadtrip','outros'];
+const STATUS=['planejamento','malas','caminho','curtindo','embora','voltando'];
+const PAPEIS=['gestor','naogestor','convidado'];
+const data=s=>/^\d{4}-\d\d-\d\d$/.test(s),hora=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?s:'';
+const link=(s,hosts)=>{if(!s)return'';let u;try{u=new URL(s)}catch{}exige(u&&u.protocol=='https:'&&hosts.test(u.hostname),'Link inválido: '+txt(s));return u.href};
+const tent=new Map();
+function limite(ip){const a=(tent.get(ip)||[]).filter(t=>Date.now()-t<6e4);exige(a.length<8,'Muitas tentativas. Aguarde 1 minuto.');a.push(Date.now());tent.set(ip,a)}
+
+function entrar(b,ip){
+  const k=chave(b.apelido);exige(/^[\p{L}\p{N} _.!-]{2,24}$/u.test(k),'Apelido de 2 a 24 letras ou números');
+  let u=Object.hasOwn(db.u,k)?db.u[k]:null,codigo;
+  if(u){limite(ip);exige(hash(txt(b.codigo).toUpperCase())==u.codigo,'Apelido já usado. Informe o código de acesso dele.')}
+  else{codigo=id().slice(0,8).toUpperCase();u=db.u[k]={nome:txt(b.apelido,24),codigo:hash(codigo),s:[]}}
+  let admin=false;
+  if(b.senha){limite(ip);exige(k=='fenando'&&process.env.ADMIN_SENHA&&hash(b.senha)==hash(process.env.ADMIN_SENHA),'Senha inválida ou admin não configurado');admin=true}
+  const token=id()+id();u.s=[...u.s.slice(-4),{t:hash(token),admin}];grava();
+  return{token,codigo}
+}
+function nova(b,k){
+  const v={id:id(),nome:txt(b.nome),tipo:b.tipo,ini:b.ini,fim:b.fim,hin:hora(b.hin),hout:hora(b.hout),status:b.status,m:{},g:[],ped:[],ok:[]};
+  exige(v.nome&&TIPOS.includes(v.tipo)&&STATUS.includes(v.status),'Preencha nome, tipo e status');
+  exige(data(v.ini)&&data(v.fim)&&v.fim>=v.ini,'Confira as datas');
+  v.zap=link(b.zap,/^(chat\.whatsapp\.com|wa\.me)$/);
+  v.mapa=link(b.mapa,/^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.com(\.br)?)$/);
+  v.capa=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,400000}$/.test(b.capa)?b.capa:'';
+  for(const i of [].concat(b.integrantes||[]).slice(0,60)){const n=txt(i.nome,24);if(n)v.m[chave(n)]={nome:n,papel:PAPEIS.includes(i.papel)?i.papel:'naogestor',grupo:txt(i.grupo,30),rep:!!i.rep&&!!txt(i.grupo)}}
+  v.m[k]={grupo:'',rep:false,...v.m[k],nome:db.u[k].nome,papel:'gestor'};
+  const gs=Object.values(v.m).filter(m=>m.rep).map(m=>m.grupo.toLowerCase());
+  exige(gs.length==new Set(gs).size,'Cada grupo tem só um representante');
+  db.v[v.id]=v;return{id:v.id}
+}
+function api(rota,b,k,s){
+  if(rota=='criar')return nova(b,k);
+  if(rota=='estado'){const todas=Object.values(db.v),minhas=todas.filter(v=>Object.hasOwn(v.m,k));
+    return{eu:db.u[k].nome,k,admin:s.admin,minhas,outras:todas.filter(v=>v.status!='fim'&&!Object.hasOwn(v.m,k)).map(v=>({id:v.id,nome:v.nome,tipo:v.tipo,pendente:v.ped.includes(k)}))}}
+  const v=Object.hasOwn(db.v,b.id)?db.v[b.id]:null;exige(v&&v.status!='fim','Viagem indisponível');
+  if(rota=='pedir'){if(!Object.hasOwn(v.m,k)&&!v.ped.includes(k))v.ped.push(k);return{}}
+  const eu=Object.hasOwn(v.m,k)?v.m[k]:null;exige(eu,'Você não participa desta viagem');
+  if(rota=='aprovar'){exige(v.ped.includes(b.quem),'Pedido não encontrado');v.ped=v.ped.filter(p=>p!=b.quem);v.m[b.quem]={nome:db.u[b.quem].nome,papel:'naogestor',grupo:'',rep:false}}
+  else if(rota=='status'){exige(eu.papel=='gestor'&&STATUS.includes(b.status),'Só o gestor muda o status');v.status=b.status;if(b.status!='voltando')v.ok=[]}
+  else if(rota=='cheguei'){exige(v.status=='voltando','A volta ainda não começou');if(!v.ok.includes(k))v.ok.push(k);if(Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'}
+  else exige(false,'Rota inexistente');
+  return{}
+}
+http.createServer((q,r)=>{
+  const fim=(c,o)=>{r.writeHead(c,{'Content-Type':'application/json','Cache-Control':'no-store'});r.end(JSON.stringify(o))};
+  if(q.method!='POST'){r.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});return fs.createReadStream(path.join(__dirname,'index.html')).pipe(r)}
+  let corpo='';q.on('data',d=>{corpo+=d;if(corpo.length>6e5)q.destroy()});
+  q.on('end',()=>{try{
+    const b=JSON.parse(corpo||'{}'),rota=q.url.replace('/api/','');
+    if(rota=='entrar')return fim(200,entrar(b,q.headers['x-real-ip']||q.socket.remoteAddress));
+    const t=hash(q.headers.authorization);let k,s;
+    for(const n in db.u){s=db.u[n].s.find(x=>x.t==t);if(s){k=n;break}}
+    if(!k)return fim(401,{erro:'Entre novamente'});
+    const res=api(rota,b,k,s);if(rota!='estado')grava();fim(200,res)
+  }catch(e){fim(400,{erro:e.message})}})
+}).listen(PORTA,()=>console.log('Viagens em http://localhost:'+PORTA));
