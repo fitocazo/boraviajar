@@ -92,7 +92,10 @@ function periodo(v){const quando=(d,h)=>new Date(d+'T'+(h||'00:00'));
     ${!v.m[D.k]?'':v.ok.includes(D.k)?'<p>✅ Sua chegada foi confirmada.</p>':`<button onclick="acao('cheguei',{id:'${v.id}'})">Cheguei bem</button>`}`}
   return`<p class="big">${br(v.ini)} → ${br(v.fim)}</p><p>${v.status=='fim'?'Viagem encerrada':'Datas previstas'}</p>`}
 
-function viagem(v){const t=T[v.tipo],s=S[v.status],g=meu(v).papel=='gestor',on=x=>D.admin||D.cfg[v.status][x],P={gestor:'gestor',naogestor:'não gestor',convidado:'convidado'};
+function porGrupo(v){const P={gestor:'gestor',naogestor:'não gestor',convidado:'convidado'},g=new Map();
+  for(const m of Object.values(v.m)){const k=m.grupo.toLowerCase();g.set(k,[...(g.get(k)||[]),m])}
+  return[...g].sort(([a],[b])=>!a-!b||a.localeCompare(b,'pt-BR')).map(([k,l])=>`<h4>${k?'👥 '+e(l[0].grupo):'Sem grupo'}</h4>${l.sort((a,b)=>b.rep-a.rep||a.nome.localeCompare(b.nome,'pt-BR')).map(m=>`<p>${e(m.nome)} · ${P[m.papel]}${m.rep?' · ⭐ representante':''}</p>`).join('')}`).join('')}
+function viagem(v){const t=T[v.tipo],s=S[v.status],g=meu(v).papel=='gestor',on=x=>D.admin||D.cfg[v.status][x];
   $('#app').innerHTML=`<div class="topo"><button class="ico" aria-label="Voltar" onclick="ir('lista')">‹</button><h1>${e(v.nome)}</h1>${on('votos')?`<button class="ico" aria-label="Votações abertas: ${nab(v)}" onclick="vot=true;tenta(carrega)">🔔${nab(v)?`<span class="num">${nab(v)}</span>`:''}</button>`:''}</div>
   <div class="capa" style="--g:${v.capa?`url(${v.capa})`:`linear-gradient(135deg,${t[2]})`}">${v.capa?'':t[1]}</div>
   <h3>Olá, ${e(D.eu)}! ${s[2]}</h3><p class="trilha">${ST.map(k=>`<span class="${k==v.status?'atual':''}" title="${S[k][1]}">${S[k][0]}</span>`).join('')}</p>
@@ -102,7 +105,7 @@ function viagem(v){const t=T[v.tipo],s=S[v.status],g=meu(v).papel=='gestor',on=x
   <div class="acoes">${on('votos')?`<button onclick="vot=true;tenta(carrega)"><i>🗳️</i>Votações</button>`:''}${on('disp')?`<button onclick="cal=true;mes='${v.ini.slice(0,7)}';tenta(carrega)"><i>📅</i>Disponibilidade</button>`:''}${g&&on('integrantes')?'<button onclick="gest=true;tenta(carrega)"><i>👥</i>Grupos</button>':''}${v.zap&&on('zap')?`<a class="btn wa" target="_blank" rel="noopener" href="${e(v.zap)}"><i>💬</i>WhatsApp</a>`:''}${v.mapa&&on('mapa')?`<a class="btn" target="_blank" rel="noopener" href="${e(v.mapa)}"><i>📍</i>Mapa</a>`:''}</div>
   ${on('destinos')?destinos(v):''}
   ${v.status!='fim'?v.ped.map(p=>`<button onclick="acao('aprovar',{id:'${v.id}',quem:this.value})" value="${e(p)}">Aprovar ${e(p)}</button>`).join(''):''}
-  ${on('lista')?`<div class="c"><h3>Integrantes</h3>${Object.values(v.m).map(m=>`<p>${e(m.nome)} · ${P[m.papel]}${m.grupo?` · ${e(m.grupo)}${m.rep?' ⭐':''}`:''}</p>`).join('')}</div>`:''}`;
+  ${on('lista')?`<div class="c"><h3>Integrantes</h3>${porGrupo(v)}</div>`:''}`;
   const x=$('#st');if(x){x.value=v.status;x.onchange=()=>{x.blur();acao('status',{id:v.id,status:x.value})}}ligarDestinos(v)}
 
 function votacoes(v){const g=meu(v).papel=='gestor',PU={todos:'Todos',integrantes:'Sem convidados',gestores:'Gestores e representantes'};
