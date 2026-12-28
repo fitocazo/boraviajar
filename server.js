@@ -30,10 +30,10 @@ function nova(b,k){
   v.capa=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,400000}$/.test(b.capa)?b.capa:'';
   for(const i of [].concat(b.integrantes||[]).slice(0,60)){const n=txt(i.nome,24);if(n)v.m[chave(n)]={nome:n,papel:PAPEIS.includes(i.papel)?i.papel:'naogestor',grupo:txt(i.grupo,30),rep:!!i.rep&&!!txt(i.grupo)}}
   v.m[k]={grupo:'',rep:false,...v.m[k],nome:db.u[k].nome,papel:'gestor'};
-  const gs=Object.values(v.m).filter(m=>m.rep).map(m=>m.grupo.toLowerCase());
-  exige(gs.length==new Set(gs).size,'Cada grupo tem só um representante');
   db.v[v.id]=v;return{id:v.id}
 }
+const mesmo=(v,a,b)=>a==b||(v.m[a].grupo&&v.m[a].grupo.toLowerCase()==v.m[b].grupo.toLowerCase());
+const fecha=v=>{if(v.status=='voltando'&&Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'};
 function api(rota,b,k,s){
   if(rota=='criar')return nova(b,k);
   if(rota=='estado'){const todas=Object.values(db.v),minhas=todas.filter(v=>Object.hasOwn(v.m,k));
@@ -43,9 +43,16 @@ function api(rota,b,k,s){
   const eu=Object.hasOwn(v.m,k)?v.m[k]:null;exige(eu,'Você não participa desta viagem');
   if(rota=='aprovar'){exige(v.ped.includes(b.quem),'Pedido não encontrado');v.ped=v.ped.filter(p=>p!=b.quem);v.m[b.quem]={nome:db.u[b.quem].nome,papel:'naogestor',grupo:'',rep:false}}
   else if(rota=='status'){exige(eu.papel=='gestor'&&STATUS.includes(b.status),'Só o gestor muda o status');v.status=b.status;if(b.status!='voltando')v.ok=[]}
-  else if(rota=='cheguei'){exige(v.status=='voltando','A volta ainda não começou');if(!v.ok.includes(k))v.ok.push(k);if(Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'}
-  else if(rota=='periodo'){exige(eu.papel=='gestor'||eu.rep,'Só gestores e representantes indicam períodos');v.disp=v.disp||{};const l=Object.hasOwn(v.disp,k)?v.disp[k]:[];
-    if(b.apagar!==undefined)l.splice(l.findIndex(p=>p.join()==b.apagar),l.some(p=>p.join()==b.apagar)?1:0);
+  else if(rota=='cheguei'){exige(v.status=='voltando','A volta ainda não começou');for(const m in v.m)if((m==k||eu.rep&&mesmo(v,m,k))&&!v.ok.includes(m))v.ok.push(m);fecha(v)}
+  else if(rota=='membro'||rota=='remover'){exige(eu.papel=='gestor','Só o gestor edita integrantes');
+    const q=b.quem||chave(b.nome),antes=Object.hasOwn(v.m,q)?v.m[q]:null,outroGestor=Object.keys(v.m).some(m=>m!=q&&v.m[m].papel=='gestor');
+    if(rota=='remover'){exige(antes,'Integrante não encontrado');exige(outroGestor,'A viagem precisa de um gestor');delete v.m[q];v.ok=v.ok.filter(x=>x!=q);if(v.disp)delete v.disp[q];fecha(v)}
+    else{exige(/^[\p{L}\p{N} .!-]{2,24}$/u.test(q),'Apelido de 2 a 24 letras ou números');exige(b.quem?antes:!antes,b.quem?'Integrante não encontrado':'Já é integrante');
+      const papel=PAPEIS.includes(b.papel)?b.papel:'naogestor';exige(papel=='gestor'||outroGestor,'A viagem precisa de um gestor');
+      let g=txt(b.grupo,30);const igual=Object.values(v.m).find(m=>m.grupo.toLowerCase()==g.toLowerCase());if(g&&igual)g=igual.grupo;
+      v.m[q]={nome:antes?antes.nome:txt(b.nome,24),papel,grupo:g,rep:!!b.rep&&!!g};v.ped=v.ped.filter(p=>p!=q)}}
+  else if(rota=='periodo'){exige(eu.rep||eu.papel=='gestor'&&!Object.values(v.m).some(m=>m.rep&&m.grupo.toLowerCase()==eu.grupo.toLowerCase()),'Quem marca é o representante do grupo ou um gestor sem representante');v.disp=v.disp||{};const l=Object.hasOwn(v.disp,k)?v.disp[k]:[];
+    if(b.apagar!==undefined){for(const m in v.disp)if(Object.hasOwn(v.m,m)&&(m==k||eu.rep&&v.m[m].rep&&mesmo(v,m,k)))v.disp[m]=v.disp[m].filter(p=>p.join()!=b.apagar);return{}}
     else{exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');exige(l.length<20,'Limite de 20 períodos');l.push([b.ini,b.fim])}v.disp[k]=l}
   else if(rota=='datas'){exige(eu.papel=='gestor','Só o gestor define o período');exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');v.ini=b.ini;v.fim=b.fim}
   else exige(false,'Rota inexistente');
