@@ -6,9 +6,19 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c241c;--card:#143328;--tx:#e8f6ec;--ac:#2f8a68}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:500 16px 'Baloo 2',system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 main{max-width:640px;margin:auto;padding:16px}h1,h2,h3{font-weight:800;margin:12px 0 8px;text-align:center}
-input,select,button,.btn{font:inherit;width:100%;border-radius:12px;padding:10px;margin:4px 0;border:1px solid var(--ac);background:var(--card);color:var(--tx)}
-button,.btn{display:block;text-align:center;text-decoration:none;font-weight:800;border:0;background:#ffcc29;color:#3a2500;box-shadow:0 4px 0 #b37d00;margin:8px 0;cursor:pointer}
-button:active{transform:translateY(3px)}
+input,select,textarea{font:inherit;width:100%;border-radius:12px;padding:10px 12px;margin:4px 0;border:1.5px solid #7fa894;background:var(--card);color:var(--tx)}
+button,.btn{font:inherit;font-weight:800;display:flex;gap:8px;align-items:center;justify-content:center;width:100%;min-height:44px;margin:8px 0;padding:8px 16px;border:0;border-radius:14px;background:var(--ac);color:#fff;text-decoration:none;cursor:pointer}
+form button:not([type=button]),.pri{background:#ffcc29;color:#3a2500}
+button.sec,[data-x],[data-f]{background:transparent;color:var(--tx);border:1.5px solid #7fa894}
+.tira{background:transparent;color:#d9483b;border:1.5px solid #d9483b}
+button:active,.btn:active{transform:scale(.97)}:focus-visible{outline:3px solid #ff8a3d}
+.topo{display:flex;align-items:center;gap:8px}.topo h1,.topo h2{flex:1;margin:0}
+.ico{width:46px;flex:none;border-radius:50%;padding:0;position:relative;font-size:20px}
+.num{position:absolute;top:-4px;right:-4px;background:#d9483b;color:#fff;border-radius:10px;min-width:20px;font-size:13px}
+.acoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.acoes>*{flex-direction:column;gap:0;margin:0;padding:10px 4px;font-size:13px;background:var(--card);color:var(--tx)}.acoes i{font-style:normal;font-size:28px}.acoes .wa{background:#1f9d55;color:#fff}
+.viagem{justify-content:flex-start;text-align:left;background:var(--card);color:var(--tx);padding:10px}
+.viagem i{font-style:normal;font-size:30px;width:56px;height:56px;border-radius:12px;display:grid;place-items:center;flex:none}
 .c{background:var(--card);border-radius:16px;padding:12px;margin:10px 0}
 .capa{height:170px;border-radius:16px;background:var(--g) center/cover;display:flex;align-items:center;justify-content:center;font-size:72px}
 .d{display:grid;grid-template-columns:1fr 1fr;gap:8px}.big{font-size:30px;font-weight:800;text-align:center}
@@ -25,9 +35,9 @@ const erro=m=>{const x=$('#erro');x.textContent=m;x.style.display='block';setTim
 async function api(r,b={}){const x=await fetch('api/'+r,{method:'POST',headers:{Authorization:token},body:JSON.stringify(b)}),j=await x.json();
   if(x.status==401){token='';entrada()}if(!x.ok)throw Error(j.erro);return j}
 const tenta=f=>f().catch(x=>erro(x.message));
-let cal=false,gest=false,mes='',inicio='',dia='';
-const ir=t=>{tela=t;cal=gest=false;inicio=dia='';tenta(carrega)};
-async function carrega(){if(!token)return entrada();D=await api('estado');if(tela=='criar')return;const v=D.minhas.find(v=>v.id==tela);tela=='admin'&&D.admin?painel():v?(gest&&meu(v).papel=='gestor'?integrantes(v):cal?calendario(v):viagem(v)):lista()}
+let vot=false,cal=false,gest=false,mes='',inicio='',dia='';
+const ir=t=>{tela=t;cal=gest=vot=false;inicio=dia='';tenta(carrega)};
+async function carrega(){if(!token)return entrada();D=await api('estado');if(tela=='criar')return;const v=D.minhas.find(v=>v.id==tela);tela=='admin'&&D.admin?painel():v?(gest&&meu(v).papel=='gestor'?integrantes(v):vot?votacoes(v):cal?calendario(v):viagem(v)):lista()}
 const acao=(r,b)=>tenta(async()=>{await api(r,b);await carrega()});
 
 function entrada(){$('#app').innerHTML=`<h1>🧳 Bora Viajar</h1><form id="f" class="c"><label>Como gostaria de ser chamado?<input name="apelido" required maxlength="24"></label>
@@ -36,18 +46,21 @@ function entrada(){$('#app').innerHTML=`<h1>🧳 Bora Viajar</h1><form id="f" cl
   f.onsubmit=x=>{x.preventDefault();tenta(async()=>{const r=await api('entrar',Object.fromEntries(new FormData(f)));token=r.token;try{localStorage.viagem=token}catch{}ir('lista')})}}
 
 const ST=Object.keys(S),meu=v=>v.m[D.k]||{papel:D.admin?'gestor':'',grupo:''};
-const item=v=>`<button data-v="${v.id}">${S[v.status][0]} ${e(v.nome)} ${T[v.tipo][1]}<br><small>${S[v.status][1]}</small></button>`;
+const aberta=p=>!p.enc&&(!p.prazo||Date.parse(p.prazo)>Date.now()),nab=v=>(v.vot||[]).filter(aberta).length;
+const item=v=>`<button class="viagem" data-v="${v.id}"><i style="background:linear-gradient(135deg,${T[v.tipo][2]})">${T[v.tipo][1]}</i><span>${e(v.nome)}<br><small>${S[v.status][0]} ${S[v.status][1]}${nab(v)?` 🔔 ${nab(v)}`:''}</small></span></button>`;
+const LK={airbnb:['Airbnb','🏠'],booking:['Booking','🛏️'],hoteis:['Hoteis.com','🏨'],tripadvisor:['Tripadvisor','🧭'],outro:['Outro','🔗']};
+const tipoLink=d=>LK[d.tipo||Object.keys(LK).find(k=>new URL(d.url).hostname.includes(k))||'outro'];
 function ligar(){document.querySelectorAll('[data-v]').forEach(b=>{let t,longo=false;const id=b.dataset.v,para=()=>clearTimeout(t);
   if(D.admin){b.onpointerdown=()=>{longo=false;t=setTimeout(()=>{longo=true;if(confirm('Desativar/finalizar esta viagem?'))acao('encerrar',{id})},700)};b.onpointerup=b.onpointerleave=b.onpointercancel=para;b.oncontextmenu=x=>x.preventDefault()}
   b.onclick=()=>{if(!longo)ir(id)}})}
 function lista(){const at=D.minhas.filter(v=>v.status!='fim'),ina=D.minhas.filter(v=>v.status=='fim');
   $('#app').innerHTML=`<h2>Olá, ${e(D.eu)}!</h2>${D.admin?`<button onclick="ir('admin')">⚙️ Admin</button><p>Segure uma viagem para finalizá-la.</p>`:''}
-  ${at.map(item).join('')||'<p class="c">Nenhuma viagem ativa.</p>'}<button onclick="criar()">+ Nova viagem</button>${D.outras.length?'<h3>Pedir para entrar</h3>':''}
+  ${at.map(item).join('')||'<p class="c">Nenhuma viagem ativa.</p>'}<button class="pri" onclick="criar()">➕ Nova viagem</button>${D.outras.length?'<h3>Pedir para entrar</h3>':''}
   ${D.outras.map(v=>v.pendente?`<p class="c">⏳ ${e(v.nome)}: aguardando aprovação</p>`:`<button onclick="acao('pedir',{id:'${v.id}'})">${T[v.tipo][1]} ${e(v.nome)}</button>`).join('')}
   ${ina.length?`<details><summary>Viagens inativas (${ina.length})</summary>${ina.map(item).join('')}</details>`:''}
-  <button onclick="token='';try{delete localStorage.viagem}catch{};entrada()">Sair</button>`;ligar()}
-const NS={destinos:'Destinos',disp:'Disponibilidade',lista:'Lista de integrantes',integrantes:'Gestão de integrantes',zap:'WhatsApp',mapa:'Mapa'};
-function painel(){$('#app').innerHTML=`<button onclick="ir('lista')">← Viagens</button><h2>⚙️ Admin</h2><h3>Integrantes, grupos e representantes</h3>
+  <button class="sec" onclick="token='';try{delete localStorage.viagem}catch{};entrada()">Sair</button>`;ligar()}
+const NS={votos:'Votações',destinos:'Destinos',disp:'Disponibilidade',lista:'Lista de integrantes',integrantes:'Gestão de integrantes',zap:'WhatsApp',mapa:'Mapa'};
+function painel(){$('#app').innerHTML=`<div class="topo"><button class="ico" aria-label="Voltar" onclick="ir('lista')">‹</button><h2>⚙️ Admin</h2></div><h3>Integrantes, grupos e representantes</h3>
   ${D.minhas.map(v=>`<button data-g="${v.id}">👥 ${S[v.status][0]} ${e(v.nome)}</button>`).join('')||'<p>Nenhuma viagem.</p>'}<h3>Seções por status</h3>
   ${ST.map(st=>`<details data-o="${st}"${abertos.has(st)?' open':''}><summary>${S[st][0]} ${S[st][1]}</summary>${Object.keys(NS).map(x=>`<label><input type="checkbox" style="width:auto" data-st="${st}" data-s="${x}"${D.cfg[st][x]?' checked':''}> ${NS[x]}</label><br>`).join('')}</details>`).join('')}`;
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ir(b.dataset.g);gest=true});
@@ -57,13 +70,13 @@ const guarda=()=>document.querySelectorAll('[data-o]').forEach(d=>d.ontoggle=()=
 function destinos(v){const g=meu(v).papel=='gestor',vota=g&&v.m[D.k],gs=Object.keys(v.m).filter(k=>v.m[k].papel=='gestor');
   return`<div class="c"><h3>Destinos em avaliação</h3>${(v.dest||[]).map(d=>{const vs=gs.map(k=>d.votos[k]||{}),ns=vs.map(x=>x.nota).filter(n=>n!=null),eu=d.votos[D.k]||{};
     const selo=(vs.some(x=>x.r=='veto')?'❌':'')+(vs.some(x=>x.r=='amei')?'❤️':'')+(gs.length&&vs.every(x=>x.r=='ok'||x.r=='amei')?'✅':'');
-    return`<details data-o="${d.id}"${abertos.has(d.id)?' open':''} style="${d.fora?'opacity:.5;filter:grayscale(1)':''}"><summary>${d.fora?'🗑️ ':''}<b>${e(d.titulo)}</b> ${ns.length?'⭐ '+(ns.reduce((a,b)=>a+b,0)/ns.length).toFixed(1):''} ${selo}</summary>
-    <a class="btn" target="_blank" rel="noopener" href="${e(d.url)}">Abrir ${e(new URL(d.url).hostname.replace('www.',''))}</a>
+    return`<details data-o="${d.id}"${abertos.has(d.id)?' open':''} style="${d.fora?'opacity:.5;filter:grayscale(1)':''}"><summary>${d.fora?'🗑️ ':''}${tipoLink(d)[1]} <b>${e(d.titulo)}</b> ${ns.length?'⭐ '+(ns.reduce((a,b)=>a+b,0)/ns.length).toFixed(1):''} ${selo}</summary>
+    <a class="btn" target="_blank" rel="noopener" href="${e(d.url)}">${tipoLink(d)[1]} Abrir no ${tipoLink(d)[0]=='Outro'?'site':tipoLink(d)[0]}</a>
     ${vota&&!d.fora?`<div class="d"><select data-n="${d.id}"><option value="">Minha nota</option>${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<option${eu.nota===n?' selected':''}>${n}</option>`).join('')}</select>
     <select data-r="${d.id}">${[['','Minha opinião'],['amei','❤️ Amei'],['ok','✅ Concordo'],['veto','❌ Veto']].map(o=>`<option value="${o[0]}"${(eu.r||'')==o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>`:''}
     ${d.com.map(c=>`<p><b>${e(c.nome)}:</b> ${e(c.t)}</p>`).join('')}<form data-c="${d.id}"><input name="t" placeholder="Comentar" maxlength="300" required><button>Enviar</button></form>
     ${g?`<button data-f="${d.id}" data-on="${d.fora?'':1}">${d.fora?'Restaurar':'🗑️ Descartar'}</button>`:''}</details>`}).join('<hr>')||'<p>Nenhum destino ainda.</p>'}
-    ${g?'<form id="nd"><input name="titulo" placeholder="Nome do destino" required maxlength="60"><input name="url" type="url" placeholder="Link (https://...)" required><button>Adicionar destino</button></form>':''}</div>`}
+    ${g?`<form id="nd"><input name="titulo" placeholder="Nome do destino" required maxlength="60"><input name="url" type="url" placeholder="Link (https://...)" required><select name="tipo"><option value="">Tipo de link (automático)</option>${Object.keys(LK).map(k=>`<option value="${k}">${LK[k][1]} ${LK[k][0]}</option>`).join('')}</select><button>Adicionar destino</button></form>`:''}</div>`}
 function ligarDestinos(v){const vai=(r,b)=>{document.activeElement.blur();acao(r,{id:v.id,...b})},q=(s,f)=>document.querySelectorAll(s).forEach(f);
   q('[data-n]',x=>x.onchange=()=>vai('voto',{dest:x.dataset.n,nota:x.value}));q('[data-r]',x=>x.onchange=()=>vai('voto',{dest:x.dataset.r,r:x.value}));
   q('[data-f]',x=>x.onclick=()=>vai('descartar',{dest:x.dataset.f,fora:!!x.dataset.on}));q('[data-c]',f=>f.onsubmit=x=>{x.preventDefault();vai('comentar',{dest:f.dataset.c,t:f.t.value})});
@@ -80,19 +93,31 @@ function periodo(v){const quando=(d,h)=>new Date(d+'T'+(h||'00:00'));
   return`<p class="big">${br(v.ini)} → ${br(v.fim)}</p><p>${v.status=='fim'?'Viagem encerrada':'Datas previstas'}</p>`}
 
 function viagem(v){const t=T[v.tipo],s=S[v.status],g=meu(v).papel=='gestor',on=x=>D.admin||D.cfg[v.status][x],P={gestor:'gestor',naogestor:'não gestor',convidado:'convidado'};
-  $('#app').innerHTML=`<button onclick="ir('lista')">← Viagens</button><h1>${e(v.nome)}</h1>
+  $('#app').innerHTML=`<div class="topo"><button class="ico" aria-label="Voltar" onclick="ir('lista')">‹</button><h1>${e(v.nome)}</h1>${on('votos')?`<button class="ico" aria-label="Votações abertas: ${nab(v)}" onclick="vot=true;tenta(carrega)">🔔${nab(v)?`<span class="num">${nab(v)}</span>`:''}</button>`:''}</div>
   <div class="capa" style="--g:${v.capa?`url(${v.capa})`:`linear-gradient(135deg,${t[2]})`}">${v.capa?'':t[1]}</div>
   <h3>Olá, ${e(D.eu)}! ${s[2]}</h3><p class="trilha">${ST.map(k=>`<span class="${k==v.status?'atual':''}" title="${S[k][1]}">${S[k][0]}</span>`).join('')}</p>
   <div class="c" style="text-align:center"><h2>${s[0]} ${s[1]}</h2>${periodo(v)}</div>
   ${g&&(v.status!='fim'||D.admin)?`<label>Mudar status<select id="st">${ST.filter(k=>k!='fim'||v.status=='fim').map(k=>`<option value="${k}">${S[k][0]} ${S[k][1]}</option>`).join('')}</select></label>`:''}
+  ${v.status=='fim'&&g?`<button class="pri" onclick="acao('status',{id:'${v.id}',status:'planejamento'})">♻️ Reativar viagem</button>`:''}
+  <div class="acoes">${on('votos')?`<button onclick="vot=true;tenta(carrega)"><i>🗳️</i>Votações</button>`:''}${on('disp')?`<button onclick="cal=true;mes='${v.ini.slice(0,7)}';tenta(carrega)"><i>📅</i>Disponibilidade</button>`:''}${g&&on('integrantes')?'<button onclick="gest=true;tenta(carrega)"><i>👥</i>Grupos</button>':''}${v.zap&&on('zap')?`<a class="btn wa" target="_blank" rel="noopener" href="${e(v.zap)}"><i>💬</i>WhatsApp</a>`:''}${v.mapa&&on('mapa')?`<a class="btn" target="_blank" rel="noopener" href="${e(v.mapa)}"><i>📍</i>Mapa</a>`:''}</div>
   ${on('destinos')?destinos(v):''}
-  ${on('disp')?`<button onclick="cal=true;mes='${v.ini.slice(0,7)}';tenta(carrega)">📅 Disponibilidade</button>`:''}
-  ${g&&on('integrantes')?'<button onclick="gest=true;tenta(carrega)">👥 Integrantes e grupos</button>':''}
-  ${v.zap&&on('zap')?`<a class="btn" target="_blank" rel="noopener" href="${e(v.zap)}">Grupo do WhatsApp</a>`:''}${v.mapa&&on('mapa')?`<a class="btn" target="_blank" rel="noopener" href="${e(v.mapa)}">Ver no Google Maps</a>`:''}
   ${v.status!='fim'?v.ped.map(p=>`<button onclick="acao('aprovar',{id:'${v.id}',quem:this.value})" value="${e(p)}">Aprovar ${e(p)}</button>`).join(''):''}
   ${on('lista')?`<div class="c"><h3>Integrantes</h3>${Object.values(v.m).map(m=>`<p>${e(m.nome)} · ${P[m.papel]}${m.grupo?` · ${e(m.grupo)}${m.rep?' ⭐':''}`:''}</p>`).join('')}</div>`:''}`;
   const x=$('#st');if(x){x.value=v.status;x.onchange=()=>{x.blur();acao('status',{id:v.id,status:x.value})}}ligarDestinos(v)}
 
+function votacoes(v){const g=meu(v).papel=='gestor',PU={todos:'Todos',integrantes:'Sem convidados',gestores:'Gestores e representantes'};
+  $('#app').innerHTML=`<button class="sec" id="volta">‹ ${e(v.nome)}</button><h2>🗳️ Votações</h2>${[...(v.vot||[])].reverse().map(p=>{const ab=aberta(p),eu=p.resp[D.k],r=Object.entries(p.resp).filter(([k])=>v.m[k]);
+    return`<div class="c"><h3>${e(p.q)}</h3><p><small>${ab?'🟢 Aberta':'🔒 Encerrada'} · ${PU[p.publico]}${p.prazo?' · até '+new Date(p.prazo).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):''}</small></p>
+    <form data-p="${p.id}">${p.ops.map((o,i)=>`<label style="display:block"><input style="width:auto" name="r" value="${i}" type="${p.tipo=='unica'?'radio':'checkbox'}"${eu&&eu.includes(i)?' checked':''}${ab&&v.m[D.k]?'':' disabled'}> ${e(o)} <b>(${r.filter(x=>x[1].includes(i)).length})</b><br><small>${r.filter(x=>x[1].includes(i)).map(x=>e(v.m[x[0]].nome)).join(', ')}</small></label>`).join('')}
+    ${p.tipo=='aberta'?r.map(([k,t])=>`<p><b>${e(v.m[k].nome)}:</b> ${e(t)}</p>`).join(''):''}
+    ${ab&&v.m[D.k]?`${p.tipo=='aberta'?`<textarea name="r" maxlength="300" required placeholder="Sua resposta">${e(eu||'')}</textarea>`:''}<button>${eu?'Alterar voto':'Votar'}</button>`:''}</form>
+    ${g&&ab?`<button class="sec" data-e="${p.id}">Encerrar votação</button>`:''}</div>`}).join('')||'<p class="c">Nenhuma votação para você ainda.</p>'}
+  ${g?`<form id="nv" class="c"><h3>Nova votação</h3><input name="q" placeholder="Pergunta ou título" required maxlength="120"><select name="tipo"><option value="unica">Escolha única</option><option value="multipla">Múltipla escolha</option><option value="aberta">Resposta aberta</option></select>
+    <textarea name="ops" rows="3" placeholder="Alternativas, uma por linha"></textarea><select name="publico">${Object.keys(PU).map(k=>`<option value="${k}">${PU[k]}</option>`).join('')}</select><label>Prazo (opcional)<input type="datetime-local" name="prazo"></label><button>Criar votação</button></form>`:''}`;
+  $('#volta').onclick=()=>ir(v.id);const vai=(r,b)=>{document.activeElement.blur();acao(r,{id:v.id,...b})};
+  document.querySelectorAll('[data-p]').forEach(f=>f.onsubmit=x=>{x.preventDefault();const d=new FormData(f),p=v.vot.find(p=>p.id==f.dataset.p);vai('responder',{vid:p.id,r:p.tipo=='aberta'?d.get('r'):d.getAll('r')})});
+  document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>vai('fechar',{vid:b.dataset.e}));
+  const n=$('#nv');if(n){n.tipo.onchange=()=>n.ops.hidden=n.tipo.value=='aberta';n.onsubmit=x=>{x.preventDefault();const b=Object.fromEntries(new FormData(n));if(b.prazo)b.prazo=new Date(b.prazo).toISOString();vai('votacao',b)}}}
 function unidades(v){const disp=v.disp||{},u=[],vistos=new Set();
   for(const [k,x] of Object.entries(v.m)){const g=x.grupo.toLowerCase(),todos=Object.keys(v.m).filter(i=>g&&v.m[i].grupo.toLowerCase()==g),reps=todos.filter(i=>v.m[i].rep);
     if(reps.length){if(vistos.has(g))continue;vistos.add(g);const p=[...new Set(reps.flatMap(i=>disp[i]||[]).map(p=>p.join()))].sort().map(p=>p.split(','));
@@ -105,7 +130,7 @@ function calendario(v){const quem=unidades(v),pode=v.status!='fim'&&quem.some(u=
   let dias='<span></span>'.repeat(new Date(a,m-1,1).getDay());
   for(let i=1;i<=n;i++){const d=iso(i),q=atende(d).length,cor=q==0?'#b3261e':q==quem.length?'#1b7f3b':'#f2c200';
     dias+=`<button class="dia" data-d="${d}" style="background:${cor};color:${cor=='#f2c200'?'#222':'#fff'};${d==inicio||d==dia?'outline:3px solid var(--tx)':''}">${i}${d>=v.ini&&d<=v.fim?'•':''}</button>`}
-  $('#app').innerHTML=`<button id="volta">← ${e(v.nome)}</button><h2>Disponibilidade</h2>
+  $('#app').innerHTML=`<button class="sec" id="volta">‹ ${e(v.nome)}</button><h2>Disponibilidade</h2>
   <div class="nav"><button data-m="-1">‹</button><b>${String(m).padStart(2,'0')}/${a}</b><button data-m="1">›</button></div>
   <div class="cal">${[...'DSTQQSS'].map(x=>`<b>${x}</b>`).join('')}${dias}</div>
   <p>🟩 todos · 🟨 parte · 🟥 ninguém · • período da viagem</p>
@@ -127,14 +152,14 @@ function integrantes(v){const grupos=[...new Set(Object.values(v.m).map(m=>m.gru
     <input name="grupo" list="gs" placeholder="Grupo (vazio = sem grupo)" maxlength="30" value="${e(m.grupo)}">
     <label><input type="checkbox" name="rep" style="width:auto"${m.rep?' checked':''}> Representa o grupo</label>
     <button>${k?'Salvar':'Incluir'}</button>${k?'<button type="button" class="tira">Retirar da viagem</button>':''}</form>`;
-  $('#app').innerHTML=`<button id="volta">← ${e(v.nome)}</button><h2>Integrantes e grupos</h2><datalist id="gs">${grupos.map(g=>`<option value="${e(g)}">`).join('')}</datalist>
+  $('#app').innerHTML=`<button class="sec" id="volta">‹ ${e(v.nome)}</button><h2>Integrantes e grupos</h2><datalist id="gs">${grupos.map(g=>`<option value="${e(g)}">`).join('')}</datalist>
   ${Object.entries(v.m).map(([k,m])=>linha(k,m)).join('')}${linha('',{papel:'naogestor',grupo:''})}`;
   $('#volta').onclick=()=>ir(v.id);
   document.querySelectorAll('.m').forEach(f=>{const quem=f.dataset.k;
     f.onsubmit=x=>{x.preventDefault();const d=Object.fromEntries(new FormData(f));document.activeElement.blur();acao('membro',{id:v.id,quem,...d})};
     const t=f.querySelector('.tira');if(t)t.onclick=()=>{if(confirm('Retirar '+v.m[quem].nome+' da viagem?'))tenta(async()=>{await api('remover',{id:v.id,quem});quem==D.k?ir('lista'):await carrega()})}})}
 
-function criar(){tela='criar';capa='';$('#app').innerHTML=`<button onclick="ir('lista')">← Voltar</button><h2>Nova viagem</h2><form id="f" class="c">
+function criar(){tela='criar';capa='';$('#app').innerHTML=`<button class="sec" onclick="ir('lista')">‹ Voltar</button><h2>Nova viagem</h2><form id="f" class="c">
 <input name="nome" placeholder="Nome da viagem" required maxlength="60"><label>Tipo<select name="tipo">${opt(T,0)}</select></label>
 <div class="d"><label>Início<input type="date" name="ini" required></label><label>Fim<input type="date" name="fim" required></label>
 <label>Check-in (opcional)<input type="time" name="hin"></label><label>Check-out (opcional)<input type="time" name="hout"></label></div>
@@ -146,6 +171,6 @@ function criar(){tela='criar';capa='';$('#app').innerHTML=`<button onclick="ir('
   $('#img').onchange=async x=>{try{const i=await createImageBitmap(x.target.files[0]),k=Math.min(1,900/i.width),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);capa=c.toDataURL('image/jpeg',.7)}catch{capa='';erro('Não consegui ler essa imagem')}};
   $('#f').onsubmit=x=>{x.preventDefault();tenta(async()=>{const integrantes=[...document.querySelectorAll('.i')].map(d=>({nome:d.querySelector('.n').value,papel:d.querySelector('.p').value,grupo:d.querySelector('.g').value,rep:d.querySelector('.r').checked}));
     const r=await api('criar',{...Object.fromEntries(new FormData(x.target)),capa,integrantes});ir(r.id)})}}
-setInterval(()=>{if(token&&!gest&&tela!='criar'&&!/SELECT|INPUT/.test(document.activeElement.tagName)&&!$('details[open]'))tenta(carrega)},15000);
+setInterval(()=>{if(token&&!gest&&!vot&&tela!='criar'&&!/SELECT|INPUT/.test(document.activeElement.tagName)&&!$('details[open]'))tenta(carrega)},15000);
 tenta(carrega);
 </script></body></html>
