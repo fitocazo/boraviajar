@@ -15,13 +15,11 @@ function limite(ip){const a=(tent.get(ip)||[]).filter(t=>Date.now()-t<6e4);exige
 
 function entrar(b,ip){
   const k=chave(b.apelido);exige(/^[\p{L}\p{N} _.!-]{2,24}$/u.test(k),'Apelido de 2 a 24 letras ou números');
-  let u=Object.hasOwn(db.u,k)?db.u[k]:null,codigo;
-  if(u){limite(ip);exige(hash(txt(b.codigo).toUpperCase())==u.codigo,'Apelido já usado. Informe o código de acesso dele.')}
-  else{codigo=id().slice(0,8).toUpperCase();u=db.u[k]={nome:txt(b.apelido,24),codigo:hash(codigo),s:[]}}
   let admin=false;
   if(b.senha){limite(ip);exige(k=='fenando'&&process.env.ADMIN_SENHA&&hash(b.senha)==hash(process.env.ADMIN_SENHA),'Senha inválida ou admin não configurado');admin=true}
-  const token=id()+id();u.s=[...u.s.slice(-4),{t:hash(token),admin}];grava();
-  return{token,codigo}
+  const u=Object.hasOwn(db.u,k)?db.u[k]:(db.u[k]={nome:txt(b.apelido,24),s:[]});
+  const token=id()+id();u.s=[...u.s.slice(-19),{t:hash(token),admin}];grava();
+  return{token}
 }
 function nova(b,k){
   const v={id:id(),nome:txt(b.nome),tipo:b.tipo,ini:b.ini,fim:b.fim,hin:hora(b.hin),hout:hora(b.hout),status:b.status,m:{},g:[],ped:[],ok:[]};
@@ -46,6 +44,10 @@ function api(rota,b,k,s){
   if(rota=='aprovar'){exige(v.ped.includes(b.quem),'Pedido não encontrado');v.ped=v.ped.filter(p=>p!=b.quem);v.m[b.quem]={nome:db.u[b.quem].nome,papel:'naogestor',grupo:'',rep:false}}
   else if(rota=='status'){exige(eu.papel=='gestor'&&STATUS.includes(b.status),'Só o gestor muda o status');v.status=b.status;if(b.status!='voltando')v.ok=[]}
   else if(rota=='cheguei'){exige(v.status=='voltando','A volta ainda não começou');if(!v.ok.includes(k))v.ok.push(k);if(Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'}
+  else if(rota=='periodo'){exige(eu.papel=='gestor'||eu.rep,'Só gestores e representantes indicam períodos');v.disp=v.disp||{};const l=Object.hasOwn(v.disp,k)?v.disp[k]:[];
+    if(b.apagar!==undefined)l.splice(l.findIndex(p=>p.join()==b.apagar),l.some(p=>p.join()==b.apagar)?1:0);
+    else{exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');exige(l.length<20,'Limite de 20 períodos');l.push([b.ini,b.fim])}v.disp[k]=l}
+  else if(rota=='datas'){exige(eu.papel=='gestor','Só o gestor define o período');exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');v.ini=b.ini;v.fim=b.fim}
   else exige(false,'Rota inexistente');
   return{}
 }
