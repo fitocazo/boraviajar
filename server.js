@@ -34,15 +34,25 @@ function nova(b,k){
 }
 const mesmo=(v,a,b)=>a==b||(v.m[a].grupo&&v.m[a].grupo.toLowerCase()==v.m[b].grupo.toLowerCase());
 const ve=(v,p,k)=>{const m=v.m[k];return!!m&&(p.publico=='todos'||(p.publico=='integrantes'?m.papel!='convidado':m.papel=='gestor'||m.rep))};
-const SECOES=['votos','destinos','disp','lista','integrantes','zap','mapa'];
+const lc=x=>String(x||'').toLowerCase();
+const vl=(v,l,k)=>{const m=v.m[k];return!!m&&(l.publico=='todos'||(l.publico=='integrantes'?m.papel!='convidado':lc(m.grupo)==lc(l.grupo)))};
+const mover=(o,a,b)=>{if(o&&a!=b&&Object.hasOwn(o,a)){o[b]=o[a];delete o[a]}};
+function renomear(b){const a=b.de,n=txt(b.para,24),c=chave(n);exige(a!='fenando'&&c!='fenando'&&/^[\p{L}\p{N} .!-]{2,24}$/u.test(c),'Apelido inválido');
+  const vs=Object.values(db.v);exige(c==a||(!Object.hasOwn(db.u,c)&&!vs.some(v=>Object.hasOwn(v.m,c))),'Apelido já em uso');
+  const velho=db.u[a]?.nome||vs.find(v=>v.m[a])?.m[a].nome;exige(velho,'Integrante não encontrado');mover(db.u,a,c);if(db.u[c])db.u[c].nome=n;
+  for(const v of vs){if(v.m[a])v.m[a].nome=n;mover(v.m,a,c);mover(v.disp,a,c);for(const x of ['ok','ped'])v[x]=v[x].map(k=>k==a?c:k);
+    for(const p of v.vot||[])mover(p.resp,a,c);for(const d of v.dest||[]){mover(d.votos,a,c);for(const m of d.com)if(m.nome==velho)m.nome=n}
+    for(const l of v.listas||[])for(const i of l.itens)if(i.por==velho)i.por=n}}
+const SECOES=['listas','votos','destinos','disp','lista','integrantes','zap','mapa'];
 const cfg=st=>({...Object.fromEntries(SECOES.map(x=>[x,!['destinos','disp'].includes(x)||st=='planejamento'])),...(db.cfg||{})[st]});
 for(const v of Object.values(db.v))delete v.m.fenando;
 const fecha=v=>{if(v.status=='voltando'&&Object.keys(v.m).length&&Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'};
 function api(rota,b,k,s){
   if(rota=='criar')return nova(b,k);
   if(rota=='estado'){const todas=Object.values(db.v),minhas=todas.filter(v=>Object.hasOwn(v.m,k));
-    return{eu:db.u[k].nome,k,admin:s.admin,cfg:Object.fromEntries([...STATUS,'fim'].map(x=>[x,cfg(x)])),minhas:s.admin?todas:minhas.map(v=>({...v,vot:cfg(v.status).votos?(v.vot||[]).filter(p=>ve(v,p,k)):[]})),outras:s.admin?[]:todas.filter(v=>v.status!='fim'&&!Object.hasOwn(v.m,k)).map(v=>({id:v.id,nome:v.nome,tipo:v.tipo,pendente:v.ped.includes(k)}))}}
+    return{eu:db.u[k].nome,k,admin:s.admin,cfg:Object.fromEntries([...STATUS,'fim'].map(x=>[x,cfg(x)])),minhas:s.admin?todas:minhas.map(v=>({...v,vot:cfg(v.status).votos?(v.vot||[]).filter(p=>!p.arq&&ve(v,p,k)):[],listas:cfg(v.status).listas?(v.listas||[]).filter(l=>vl(v,l,k)):[]})),outras:s.admin?[]:todas.filter(v=>v.status!='fim'&&!Object.hasOwn(v.m,k)).map(v=>({id:v.id,nome:v.nome,tipo:v.tipo,pendente:v.ped.includes(k)}))}}
   if(rota=='config'){exige(s.admin&&[...STATUS,'fim'].includes(b.status)&&SECOES.includes(b.secao),'Só o admin');db.cfg=db.cfg||{};db.cfg[b.status]={...db.cfg[b.status],[b.secao]:!!b.on};return{}}
+  if(rota=='renomear'){exige(s.admin,'Só o admin');renomear(b);return{}}
   const v=Object.hasOwn(db.v,b.id)?db.v[b.id]:null;exige(v&&(v.status!='fim'||s.admin||rota=='status'),'Viagem indisponível');
   if(rota=='encerrar'){exige(s.admin,'Só o admin');v.status='fim';return{}}
   const pode=x=>s.admin||cfg(v.status)[x];
@@ -59,15 +69,34 @@ function api(rota,b,k,s){
     else{exige(Object.hasOwn(v.m,k)&&!d.fora,'Só gestores da viagem votam');const x=d.votos[k]=d.votos[k]||{};
       if('nota' in b)x.nota=Math.min(10,Math.max(0,Number(b.nota)))||(b.nota==='0'?0:null);
       if('r' in b)x.r=['amei','ok','veto'].includes(b.r)?b.r:''}}
-  else if(['votacao','responder','fechar'].includes(rota)){exige(pode('votos'),'Votações indisponíveis neste status');v.vot=v.vot||[];
+  else if(['votacao','responder','fechar','reabrir','arquivar'].includes(rota)){exige(pode('votos'),'Votações indisponíveis neste status');v.vot=v.vot||[];
     if(rota=='votacao'){exige(eu.papel=='gestor','Só gestores criam votações');const ops=[...new Set(String(b.ops||'').split('\n').map(x=>txt(x)).filter(Boolean))].slice(0,12);
       exige(txt(b.q,120)&&['aberta','unica','multipla'].includes(b.tipo)&&['todos','integrantes','gestores'].includes(b.publico),'Preencha a votação');exige(b.tipo=='aberta'||ops.length>1,'Informe ao menos 2 alternativas, uma por linha');
       exige(!b.prazo||Date.parse(b.prazo)>Date.now(),'O prazo precisa ser no futuro');exige(v.vot.length<50,'Limite de votações');v.vot.push({id:id(),q:txt(b.q,120),tipo:b.tipo,ops:b.tipo=='aberta'?[]:ops,publico:b.publico,prazo:b.prazo||'',resp:{}})}
-    else{const p=v.vot.find(p=>p.id==b.vid);exige(p&&(s.admin||ve(v,p,k)),'Votação não encontrada');
-      if(rota=='fechar'){exige(eu.papel=='gestor','Só gestores');p.enc=true}
+    else{const p=v.vot.find(p=>p.id==b.vid);exige(p&&(s.admin||!p.arq&&ve(v,p,k)),'Votação não encontrada');
+      if(rota=='arquivar'){exige(s.admin,'Só o admin');p.arq=!!b.on}
+      else if(rota=='reabrir'){exige(eu.papel=='gestor','Só gestores');p.enc=false;if(p.prazo&&Date.parse(p.prazo)<=Date.now())p.prazo=''}
+      else if(rota=='fechar'){exige(eu.papel=='gestor','Só gestores');p.enc=true}
       else{exige(ve(v,p,k),'Você não vota nesta');exige(!p.enc&&(!p.prazo||Date.parse(p.prazo)>Date.now()),'Votação encerrada');
         const r=p.tipo=='aberta'?txt(b.r,300):[...new Set([].concat(b.r||[]).map(Number))].filter(i=>Number.isInteger(i)&&i>=0&&i<p.ops.length);
-        exige(r.length&&(p.tipo!='unica'||r.length==1),'Escolha sua resposta');p.resp[k]=r}}}
+        exige(r.length&&(p.tipo!='unica'||r.length==1),'Escolha sua resposta');
+        if(p.publico=='gestores'&&eu.rep){const outros=Object.keys(p.resp).filter(o=>o!=k&&v.m[o]?.rep&&lc(v.m[o].grupo)==lc(eu.grupo));
+          if(outros.length&&!b.subst)return{conflito:v.m[outros[0]].nome};for(const o of outros)delete p.resp[o]}
+        p.resp[k]=r}}}
+  else if(rota=='grupo'){exige(s.admin,'Só o admin');const n=txt(b.para,30),de=lc(b.de);exige(n&&de,'Informe o nome');
+    exige(lc(n)==de||!Object.values(v.m).some(m=>lc(m.grupo)==lc(n)),'Já existe um grupo com esse nome');
+    for(const x of [...Object.values(v.m),...v.listas||[]])if(lc(x.grupo)==de)x.grupo=n}
+  else if(['lista','item','marcar','apagar'].includes(rota)){exige(pode('listas'),'Listas indisponíveis neste status');v.listas=v.listas||[];
+    const novo=t=>({id:id(),t:txt(t,80),ok:false,por:''});
+    if(rota=='lista'){exige(eu.papel=='gestor','Só gestores criam listas');const g=txt(b.grupo,30);
+      exige(txt(b.t)&&['grupo','integrantes','todos'].includes(b.publico)&&(b.publico!='grupo'||Object.values(v.m).some(m=>g&&lc(m.grupo)==lc(g))),'Informe título e público (e o grupo)');exige(v.listas.length<50,'Limite de listas');
+      v.listas.push({id:id(),t:txt(b.t),publico:b.publico,grupo:b.publico=='grupo'?g:'',itens:String(b.itens||'').split('\n').filter(x=>x.trim()).slice(0,100).map(novo)});return{}}
+    const l=v.listas.find(l=>l.id==b.lid);exige(l&&(s.admin||vl(v,l,k)),'Lista não encontrada');
+    const temRep=l.publico=='grupo'&&Object.values(v.m).some(m=>m.rep&&lc(m.grupo)==lc(l.grupo));
+    exige(s.admin||!temRep||eu.rep,'Só o representante edita a lista do grupo');
+    if(rota=='item'){exige(txt(b.t)&&l.itens.length<100,'Informe o item');l.itens.push(novo(b.t))}
+    else if(rota=='marcar'){const i=l.itens.find(i=>i.id==b.item);exige(i,'Item não encontrado');i.ok=!!b.ok;i.por=i.ok?db.u[k].nome:''}
+    else{exige(s.admin||eu.papel=='gestor'||temRep&&eu.rep,'Sem permissão para apagar');if(b.item)l.itens=l.itens.filter(i=>i.id!=b.item);else v.listas=v.listas.filter(x=>x!=l)}}
   else if(rota=='cheguei'){exige(Object.hasOwn(v.m,k),'Você não é integrante');exige(v.status=='voltando','A volta ainda não começou');for(const m in v.m)if((m==k||eu.rep&&mesmo(v,m,k))&&!v.ok.includes(m))v.ok.push(m);fecha(v)}
   else if(rota=='membro'||rota=='remover'){exige(pode('integrantes'),'Edição indisponível neste status');exige(eu.papel=='gestor','Só o gestor edita integrantes');
     const q=b.quem||chave(b.nome);exige(q!='fenando','O admin não entra como integrante');const antes=Object.hasOwn(v.m,q)?v.m[q]:null,outroGestor=s.admin||Object.keys(v.m).some(m=>m!=q&&v.m[m].papel=='gestor');
