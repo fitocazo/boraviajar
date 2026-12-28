@@ -14,6 +14,7 @@ button:active{transform:translateY(3px)}
 .d{display:grid;grid-template-columns:1fr 1fr;gap:8px}.big{font-size:30px;font-weight:800;text-align:center}
 progress{width:100%;height:18px;accent-color:var(--ac)}#erro{position:fixed;bottom:12px;left:12px;right:12px;background:#b3261e;color:#fff;border-radius:12px;padding:10px;display:none}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal .dia{margin:0;padding:10px 0;box-shadow:none}.nav{display:flex;justify-content:space-between;align-items:center}.nav button{width:64px}
+.trilha{display:flex;justify-content:space-between;font-size:24px}.trilha span{opacity:.35}.trilha .atual{opacity:1;font-size:34px}[data-v]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}summary{cursor:pointer;padding:6px 0}
 </style></head><body><main id="app"></main><div id="erro"></div><script>
 const T={praia:['Praia','🏖️','#0fa3b1,#ffd166'],cidade:['Cidade','🏙️','#5a4fcf,#f28fad'],resort:['Resort','🍹','#f4845f,#f7b267'],sitio:['Sítio','🐔','#7a9e3b,#d9a441'],parque:['Parque de diversões','🎡','#d7263d,#7b2cbf'],natureza:['Natureza','🌳','#1b6b45,#8fd694'],serra:['Serra','⛰️','#3d5a80,#98c1d9'],roadtrip:['Road trip','🚗','#9c4a1a,#f2a541'],outros:['Outros','🧳','#14503c,#4caf8a']};
 const S={planejamento:['📝','Em planejamento','Os planos estão tomando forma.'],malas:['🧳','Fazer as malas','Hora de separar tudo!'],caminho:['🛣️','A caminho','Boa estrada, o destino espera.'],curtindo:['😎','Curtindo','Aproveite cada minuto!'],embora:['👋','Hora de ir embora','Confira se não ficou nada.'],voltando:['🏠','Voltando pra casa','Avise quando chegar.'],fim:['📸','Acabou-se o que era doce','Ficam as lembranças.']};
@@ -26,7 +27,7 @@ async function api(r,b={}){const x=await fetch('api/'+r,{method:'POST',headers:{
 const tenta=f=>f().catch(x=>erro(x.message));
 let cal=false,gest=false,mes='',inicio='',dia='';
 const ir=t=>{tela=t;cal=gest=false;inicio=dia='';tenta(carrega)};
-async function carrega(){if(!token)return entrada();D=await api('estado');if(tela=='criar')return;const v=D.minhas.find(v=>v.id==tela);v?(gest&&v.m[D.k].papel=='gestor'?integrantes(v):cal?calendario(v):viagem(v)):lista()}
+async function carrega(){if(!token)return entrada();D=await api('estado');if(tela=='criar')return;const v=D.minhas.find(v=>v.id==tela);tela=='admin'&&D.admin?painel():v?(gest&&meu(v).papel=='gestor'?integrantes(v):cal?calendario(v):viagem(v)):lista()}
 const acao=(r,b)=>tenta(async()=>{await api(r,b);await carrega()});
 
 function entrada(){$('#app').innerHTML=`<h1>🧳 Bora Viajar</h1><form id="f" class="c"><label>Como gostaria de ser chamado?<input name="apelido" required maxlength="24"></label>
@@ -34,14 +35,39 @@ function entrada(){$('#app').innerHTML=`<h1>🧳 Bora Viajar</h1><form id="f" cl
   const f=$('#f');f.apelido.oninput=()=>{f.senha.hidden=f.apelido.value.trim()!='FeNando';if(f.senha.hidden)f.senha.value=''};
   f.onsubmit=x=>{x.preventDefault();tenta(async()=>{const r=await api('entrar',Object.fromEntries(new FormData(f)));token=r.token;try{localStorage.viagem=token}catch{}ir('lista')})}}
 
-const item=v=>`<button onclick="ir('${v.id}')">${T[v.tipo][1]} ${e(v.nome)} · ${S[v.status][1]}</button>`;
+const ST=Object.keys(S),meu=v=>v.m[D.k]||{papel:D.admin?'gestor':'',grupo:''};
+const item=v=>`<button data-v="${v.id}">${S[v.status][0]} ${e(v.nome)} ${T[v.tipo][1]}<br><small>${S[v.status][1]}</small></button>`;
+function ligar(){document.querySelectorAll('[data-v]').forEach(b=>{let t,longo=false;const id=b.dataset.v,para=()=>clearTimeout(t);
+  if(D.admin){b.onpointerdown=()=>{longo=false;t=setTimeout(()=>{longo=true;if(confirm('Desativar/finalizar esta viagem?'))acao('encerrar',{id})},700)};b.onpointerup=b.onpointerleave=b.onpointercancel=para;b.oncontextmenu=x=>x.preventDefault()}
+  b.onclick=()=>{if(!longo)ir(id)}})}
 function lista(){const at=D.minhas.filter(v=>v.status!='fim'),ina=D.minhas.filter(v=>v.status=='fim');
-  $('#app').innerHTML=`<h2>Olá, ${e(D.eu)}${D.admin?' (admin)':''}!</h2>${at.map(item).join('')||'<p class="c">Você ainda não está em nenhuma viagem ativa.</p>'}
-  <button onclick="criar()">+ Nova viagem</button>${D.outras.length?'<h3>Pedir para entrar</h3>':''}
+  $('#app').innerHTML=`<h2>Olá, ${e(D.eu)}!</h2>${D.admin?`<button onclick="ir('admin')">⚙️ Admin</button><p>Segure uma viagem para finalizá-la.</p>`:''}
+  ${at.map(item).join('')||'<p class="c">Nenhuma viagem ativa.</p>'}<button onclick="criar()">+ Nova viagem</button>${D.outras.length?'<h3>Pedir para entrar</h3>':''}
   ${D.outras.map(v=>v.pendente?`<p class="c">⏳ ${e(v.nome)}: aguardando aprovação</p>`:`<button onclick="acao('pedir',{id:'${v.id}'})">${T[v.tipo][1]} ${e(v.nome)}</button>`).join('')}
   ${ina.length?`<details><summary>Viagens inativas (${ina.length})</summary>${ina.map(item).join('')}</details>`:''}
-  <button onclick="token='';try{delete localStorage.viagem}catch{};entrada()">Sair</button>`}
-
+  <button onclick="token='';try{delete localStorage.viagem}catch{};entrada()">Sair</button>`;ligar()}
+const NS={destinos:'Destinos',disp:'Disponibilidade',lista:'Lista de integrantes',integrantes:'Gestão de integrantes',zap:'WhatsApp',mapa:'Mapa'};
+function painel(){$('#app').innerHTML=`<button onclick="ir('lista')">← Viagens</button><h2>⚙️ Admin</h2><h3>Integrantes, grupos e representantes</h3>
+  ${D.minhas.map(v=>`<button data-g="${v.id}">👥 ${S[v.status][0]} ${e(v.nome)}</button>`).join('')||'<p>Nenhuma viagem.</p>'}<h3>Seções por status</h3>
+  ${ST.map(st=>`<details data-o="${st}"${abertos.has(st)?' open':''}><summary>${S[st][0]} ${S[st][1]}</summary>${Object.keys(NS).map(x=>`<label><input type="checkbox" style="width:auto" data-st="${st}" data-s="${x}"${D.cfg[st][x]?' checked':''}> ${NS[x]}</label><br>`).join('')}</details>`).join('')}`;
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{ir(b.dataset.g);gest=true});
+  document.querySelectorAll('[data-s]').forEach(c=>c.onchange=()=>{c.blur();acao('config',{status:c.dataset.st,secao:c.dataset.s,on:c.checked})});guarda()}
+const abertos=new Set();
+const guarda=()=>document.querySelectorAll('[data-o]').forEach(d=>d.ontoggle=()=>d.open?abertos.add(d.dataset.o):abertos.delete(d.dataset.o));
+function destinos(v){const g=meu(v).papel=='gestor',vota=g&&v.m[D.k],gs=Object.keys(v.m).filter(k=>v.m[k].papel=='gestor');
+  return`<div class="c"><h3>Destinos em avaliação</h3>${(v.dest||[]).map(d=>{const vs=gs.map(k=>d.votos[k]||{}),ns=vs.map(x=>x.nota).filter(n=>n!=null),eu=d.votos[D.k]||{};
+    const selo=(vs.some(x=>x.r=='veto')?'❌':'')+(vs.some(x=>x.r=='amei')?'❤️':'')+(gs.length&&vs.every(x=>x.r=='ok'||x.r=='amei')?'✅':'');
+    return`<details data-o="${d.id}"${abertos.has(d.id)?' open':''} style="${d.fora?'opacity:.5;filter:grayscale(1)':''}"><summary>${d.fora?'🗑️ ':''}<b>${e(d.titulo)}</b> ${ns.length?'⭐ '+(ns.reduce((a,b)=>a+b,0)/ns.length).toFixed(1):''} ${selo}</summary>
+    <a class="btn" target="_blank" rel="noopener" href="${e(d.url)}">Abrir ${e(new URL(d.url).hostname.replace('www.',''))}</a>
+    ${vota&&!d.fora?`<div class="d"><select data-n="${d.id}"><option value="">Minha nota</option>${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<option${eu.nota===n?' selected':''}>${n}</option>`).join('')}</select>
+    <select data-r="${d.id}">${[['','Minha opinião'],['amei','❤️ Amei'],['ok','✅ Concordo'],['veto','❌ Veto']].map(o=>`<option value="${o[0]}"${(eu.r||'')==o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>`:''}
+    ${d.com.map(c=>`<p><b>${e(c.nome)}:</b> ${e(c.t)}</p>`).join('')}<form data-c="${d.id}"><input name="t" placeholder="Comentar" maxlength="300" required><button>Enviar</button></form>
+    ${g?`<button data-f="${d.id}" data-on="${d.fora?'':1}">${d.fora?'Restaurar':'🗑️ Descartar'}</button>`:''}</details>`}).join('<hr>')||'<p>Nenhum destino ainda.</p>'}
+    ${g?'<form id="nd"><input name="titulo" placeholder="Nome do destino" required maxlength="60"><input name="url" type="url" placeholder="Link (https://...)" required><button>Adicionar destino</button></form>':''}</div>`}
+function ligarDestinos(v){const vai=(r,b)=>{document.activeElement.blur();acao(r,{id:v.id,...b})},q=(s,f)=>document.querySelectorAll(s).forEach(f);
+  q('[data-n]',x=>x.onchange=()=>vai('voto',{dest:x.dataset.n,nota:x.value}));q('[data-r]',x=>x.onchange=()=>vai('voto',{dest:x.dataset.r,r:x.value}));
+  q('[data-f]',x=>x.onclick=()=>vai('descartar',{dest:x.dataset.f,fora:!!x.dataset.on}));q('[data-c]',f=>f.onsubmit=x=>{x.preventDefault();vai('comentar',{dest:f.dataset.c,t:f.t.value})});
+  const n=$('#nd');if(n)n.onsubmit=x=>{x.preventDefault();vai('destino',Object.fromEntries(new FormData(n)))};guarda()}
 function periodo(v){const quando=(d,h)=>new Date(d+'T'+(h||'00:00'));
   const conta=(d,h,n)=>{if(!h)return`<p class="big">${br(d)}</p><p>Data do ${n}</p>`;const m=Math.ceil((quando(d,h)-Date.now())/6e4);
     return m>0?`<p class="big">${Math.floor(m/1440)}d ${Math.floor(m/60)%24}h ${m%60}min</p><p>para o ${n} (${br(d)} às ${h})</p>`:`<p class="big">É hora do ${n}!</p>`};
@@ -50,20 +76,22 @@ function periodo(v){const quando=(d,h)=>new Date(d+'T'+(h||'00:00'));
   if(v.status=='curtindo'){const a=quando(v.ini,v.hin),b=v.hout?quando(v.fim,v.hout):new Date(v.fim+'T23:59'),p=Math.min(1,Math.max(0,(Date.now()-a)/(b-a)||0));
     return`<progress value="${p}"></progress><p>${br(v.ini)} → ${br(v.fim)} · ${Math.round(p*100)}%</p>`}
   if(v.status=='voltando'){const t=Object.keys(v.m).length,c=v.ok.length;return`<div class="d big"><div>🏠 ${c}<br>em casa</div><div>🛣️ ${t-c}<br>na estrada</div></div>
-    ${v.ok.includes(D.k)?'<p>✅ Sua chegada foi confirmada.</p>':`<button onclick="acao('cheguei',{id:'${v.id}'})">Cheguei bem</button>`}`}
+    ${!v.m[D.k]?'':v.ok.includes(D.k)?'<p>✅ Sua chegada foi confirmada.</p>':`<button onclick="acao('cheguei',{id:'${v.id}'})">Cheguei bem</button>`}`}
   return`<p class="big">${br(v.ini)} → ${br(v.fim)}</p><p>${v.status=='fim'?'Viagem encerrada':'Datas previstas'}</p>`}
 
-function viagem(v){const t=T[v.tipo],s=S[v.status],g=v.m[D.k].papel=='gestor',P={gestor:'gestor',naogestor:'não gestor',convidado:'convidado'};
+function viagem(v){const t=T[v.tipo],s=S[v.status],g=meu(v).papel=='gestor',on=x=>D.admin||D.cfg[v.status][x],P={gestor:'gestor',naogestor:'não gestor',convidado:'convidado'};
   $('#app').innerHTML=`<button onclick="ir('lista')">← Viagens</button><h1>${e(v.nome)}</h1>
   <div class="capa" style="--g:${v.capa?`url(${v.capa})`:`linear-gradient(135deg,${t[2]})`}">${v.capa?'':t[1]}</div>
-  <h3>Olá, ${e(D.eu)}! ${s[2]}</h3><div class="c" style="text-align:center"><h2>${s[0]} ${s[1]}</h2>${periodo(v)}</div>
-  <button onclick="cal=true;mes='${v.ini.slice(0,7)}';tenta(carrega)">📅 Disponibilidade</button>
-  ${g&&v.status!='fim'?'<button onclick="gest=true;tenta(carrega)">👥 Integrantes e grupos</button>':''}
-  ${g&&v.status!='fim'?`<label>Mudar status<select id="st">${opt(S,1).replace(/<option value="fim">.*?<\/option>/,'')}</select></label>`:''}
-  ${v.zap?`<a class="btn" target="_blank" rel="noopener" href="${e(v.zap)}">Grupo do WhatsApp</a>`:''}${v.mapa?`<a class="btn" target="_blank" rel="noopener" href="${e(v.mapa)}">Ver no Google Maps</a>`:''}
+  <h3>Olá, ${e(D.eu)}! ${s[2]}</h3><p class="trilha">${ST.map(k=>`<span class="${k==v.status?'atual':''}" title="${S[k][1]}">${S[k][0]}</span>`).join('')}</p>
+  <div class="c" style="text-align:center"><h2>${s[0]} ${s[1]}</h2>${periodo(v)}</div>
+  ${g&&(v.status!='fim'||D.admin)?`<label>Mudar status<select id="st">${ST.filter(k=>k!='fim'||v.status=='fim').map(k=>`<option value="${k}">${S[k][0]} ${S[k][1]}</option>`).join('')}</select></label>`:''}
+  ${on('destinos')?destinos(v):''}
+  ${on('disp')?`<button onclick="cal=true;mes='${v.ini.slice(0,7)}';tenta(carrega)">📅 Disponibilidade</button>`:''}
+  ${g&&on('integrantes')?'<button onclick="gest=true;tenta(carrega)">👥 Integrantes e grupos</button>':''}
+  ${v.zap&&on('zap')?`<a class="btn" target="_blank" rel="noopener" href="${e(v.zap)}">Grupo do WhatsApp</a>`:''}${v.mapa&&on('mapa')?`<a class="btn" target="_blank" rel="noopener" href="${e(v.mapa)}">Ver no Google Maps</a>`:''}
   ${v.status!='fim'?v.ped.map(p=>`<button onclick="acao('aprovar',{id:'${v.id}',quem:this.value})" value="${e(p)}">Aprovar ${e(p)}</button>`).join(''):''}
-  <div class="c"><h3>Integrantes</h3>${Object.values(v.m).map(m=>`<p>${e(m.nome)} · ${P[m.papel]}${m.grupo?` · ${e(m.grupo)}${m.rep?' ⭐':''}`:''}</p>`).join('')}</div>`;
-  const x=$('#st');if(x){x.value=v.status;x.onchange=()=>acao('status',{id:v.id,status:x.value})}}
+  ${on('lista')?`<div class="c"><h3>Integrantes</h3>${Object.values(v.m).map(m=>`<p>${e(m.nome)} · ${P[m.papel]}${m.grupo?` · ${e(m.grupo)}${m.rep?' ⭐':''}`:''}</p>`).join('')}</div>`:''}`;
+  const x=$('#st');if(x){x.value=v.status;x.onchange=()=>{x.blur();acao('status',{id:v.id,status:x.value})}}ligarDestinos(v)}
 
 function unidades(v){const disp=v.disp||{},u=[],vistos=new Set();
   for(const [k,x] of Object.entries(v.m)){const g=x.grupo.toLowerCase(),todos=Object.keys(v.m).filter(i=>g&&v.m[i].grupo.toLowerCase()==g),reps=todos.filter(i=>v.m[i].rep);
@@ -72,7 +100,7 @@ function unidades(v){const disp=v.disp||{},u=[],vistos=new Set();
     else if(x.papel=='gestor')u.push({nome:x.nome,p:disp[k]||[],minha:k==D.k})}
   return u}
 function calendario(v){const quem=unidades(v),pode=v.status!='fim'&&quem.some(u=>u.minha),atende=d=>quem.filter(u=>u.p.some(p=>p[0]<=d&&d<=p[1]));
-  const eu=v.m[D.k];
+  const eu=meu(v);
   const [a,m]=mes.split('-').map(Number),n=new Date(a,m,0).getDate(),iso=i=>mes+'-'+String(i).padStart(2,'0');
   let dias='<span></span>'.repeat(new Date(a,m-1,1).getDay());
   for(let i=1;i<=n;i++){const d=iso(i),q=atende(d).length,cor=q==0?'#b3261e':q==quem.length?'#1b7f3b':'#f2c200';

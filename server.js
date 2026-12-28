@@ -15,7 +15,7 @@ function limite(ip){const a=(tent.get(ip)||[]).filter(t=>Date.now()-t<6e4);exige
 
 function entrar(b,ip){
   const k=chave(b.apelido);exige(/^[\p{L}\p{N} _.!-]{2,24}$/u.test(k),'Apelido de 2 a 24 letras ou números');
-  let admin=false;
+  let admin=false;exige(k!='fenando'||b.senha,'Informe a senha de administrador');
   if(b.senha){limite(ip);exige(k=='fenando'&&process.env.ADMIN_SENHA&&hash(b.senha)==hash(process.env.ADMIN_SENHA),'Senha inválida ou admin não configurado');admin=true}
   const u=Object.hasOwn(db.u,k)?db.u[k]:(db.u[k]={nome:txt(b.apelido,24),s:[]});
   const token=id()+id();u.s=[...u.s.slice(-19),{t:hash(token),admin}];grava();
@@ -28,33 +28,48 @@ function nova(b,k){
   v.zap=link(b.zap,/^(chat\.whatsapp\.com|wa\.me)$/);
   v.mapa=link(b.mapa,/^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.com(\.br)?)$/);
   v.capa=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,400000}$/.test(b.capa)?b.capa:'';
-  for(const i of [].concat(b.integrantes||[]).slice(0,60)){const n=txt(i.nome,24);if(n)v.m[chave(n)]={nome:n,papel:PAPEIS.includes(i.papel)?i.papel:'naogestor',grupo:txt(i.grupo,30),rep:!!i.rep&&!!txt(i.grupo)}}
-  v.m[k]={grupo:'',rep:false,...v.m[k],nome:db.u[k].nome,papel:'gestor'};
+  for(const i of [].concat(b.integrantes||[]).slice(0,60)){const n=txt(i.nome,24);if(n&&chave(n)!='fenando')v.m[chave(n)]={nome:n,papel:PAPEIS.includes(i.papel)?i.papel:'naogestor',grupo:txt(i.grupo,30),rep:!!i.rep&&!!txt(i.grupo)}}
+  if(k!='fenando')v.m[k]={grupo:'',rep:false,...v.m[k],nome:db.u[k].nome,papel:'gestor'};
   db.v[v.id]=v;return{id:v.id}
 }
 const mesmo=(v,a,b)=>a==b||(v.m[a].grupo&&v.m[a].grupo.toLowerCase()==v.m[b].grupo.toLowerCase());
-const fecha=v=>{if(v.status=='voltando'&&Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'};
+const SECOES=['destinos','disp','lista','integrantes','zap','mapa'];
+const cfg=st=>({...Object.fromEntries(SECOES.map(x=>[x,!['destinos','disp'].includes(x)||st=='planejamento'])),...(db.cfg||{})[st]});
+for(const v of Object.values(db.v))delete v.m.fenando;
+const fecha=v=>{if(v.status=='voltando'&&Object.keys(v.m).length&&Object.keys(v.m).every(m=>v.ok.includes(m)))v.status='fim'};
 function api(rota,b,k,s){
   if(rota=='criar')return nova(b,k);
   if(rota=='estado'){const todas=Object.values(db.v),minhas=todas.filter(v=>Object.hasOwn(v.m,k));
-    return{eu:db.u[k].nome,k,admin:s.admin,minhas,outras:todas.filter(v=>v.status!='fim'&&!Object.hasOwn(v.m,k)).map(v=>({id:v.id,nome:v.nome,tipo:v.tipo,pendente:v.ped.includes(k)}))}}
-  const v=Object.hasOwn(db.v,b.id)?db.v[b.id]:null;exige(v&&v.status!='fim','Viagem indisponível');
+    return{eu:db.u[k].nome,k,admin:s.admin,cfg:Object.fromEntries([...STATUS,'fim'].map(x=>[x,cfg(x)])),minhas:s.admin?todas:minhas,outras:s.admin?[]:todas.filter(v=>v.status!='fim'&&!Object.hasOwn(v.m,k)).map(v=>({id:v.id,nome:v.nome,tipo:v.tipo,pendente:v.ped.includes(k)}))}}
+  if(rota=='config'){exige(s.admin&&[...STATUS,'fim'].includes(b.status)&&SECOES.includes(b.secao),'Só o admin');db.cfg=db.cfg||{};db.cfg[b.status]={...db.cfg[b.status],[b.secao]:!!b.on};return{}}
+  const v=Object.hasOwn(db.v,b.id)?db.v[b.id]:null;exige(v&&(v.status!='fim'||s.admin),'Viagem indisponível');
+  if(rota=='encerrar'){exige(s.admin,'Só o admin');v.status='fim';return{}}
+  const pode=x=>s.admin||cfg(v.status)[x];
   if(rota=='pedir'){if(!Object.hasOwn(v.m,k)&&!v.ped.includes(k))v.ped.push(k);return{}}
-  const eu=Object.hasOwn(v.m,k)?v.m[k]:null;exige(eu,'Você não participa desta viagem');
+  const eu=Object.hasOwn(v.m,k)?v.m[k]:s.admin?{papel:'gestor',grupo:'',rep:false}:null;exige(eu,'Você não participa desta viagem');
   if(rota=='aprovar'){exige(v.ped.includes(b.quem),'Pedido não encontrado');v.ped=v.ped.filter(p=>p!=b.quem);v.m[b.quem]={nome:db.u[b.quem].nome,papel:'naogestor',grupo:'',rep:false}}
   else if(rota=='status'){exige(eu.papel=='gestor'&&STATUS.includes(b.status),'Só o gestor muda o status');v.status=b.status;if(b.status!='voltando')v.ok=[]}
-  else if(rota=='cheguei'){exige(v.status=='voltando','A volta ainda não começou');for(const m in v.m)if((m==k||eu.rep&&mesmo(v,m,k))&&!v.ok.includes(m))v.ok.push(m);fecha(v)}
-  else if(rota=='membro'||rota=='remover'){exige(eu.papel=='gestor','Só o gestor edita integrantes');
-    const q=b.quem||chave(b.nome),antes=Object.hasOwn(v.m,q)?v.m[q]:null,outroGestor=Object.keys(v.m).some(m=>m!=q&&v.m[m].papel=='gestor');
+  else if(['destino','voto','descartar','comentar'].includes(rota)){exige(pode('destinos'),'Destinos indisponíveis neste status');v.dest=v.dest||[];
+    if(rota=='comentar'){const d=v.dest.find(d=>d.id==b.dest),t=txt(b.t,300);exige(d&&t&&d.com.length<200,'Comentário inválido');d.com.push({nome:db.u[k].nome,t});return{}}
+    exige(eu.papel=='gestor','Só gestores');
+    if(rota=='destino'){exige(txt(b.titulo)&&b.url&&v.dest.length<60,'Informe título e link');v.dest.push({id:id(),titulo:txt(b.titulo),url:link(b.url,/./),fora:false,votos:{},com:[]});return{}}
+    const d=v.dest.find(d=>d.id==b.dest);exige(d,'Destino não encontrado');
+    if(rota=='descartar')d.fora=!!b.fora;
+    else{exige(Object.hasOwn(v.m,k)&&!d.fora,'Só gestores da viagem votam');const x=d.votos[k]=d.votos[k]||{};
+      if('nota' in b)x.nota=Math.min(10,Math.max(0,Number(b.nota)))||(b.nota==='0'?0:null);
+      if('r' in b)x.r=['amei','ok','veto'].includes(b.r)?b.r:''}}
+  else if(rota=='cheguei'){exige(Object.hasOwn(v.m,k),'Você não é integrante');exige(v.status=='voltando','A volta ainda não começou');for(const m in v.m)if((m==k||eu.rep&&mesmo(v,m,k))&&!v.ok.includes(m))v.ok.push(m);fecha(v)}
+  else if(rota=='membro'||rota=='remover'){exige(pode('integrantes'),'Edição indisponível neste status');exige(eu.papel=='gestor','Só o gestor edita integrantes');
+    const q=b.quem||chave(b.nome);exige(q!='fenando','O admin não entra como integrante');const antes=Object.hasOwn(v.m,q)?v.m[q]:null,outroGestor=s.admin||Object.keys(v.m).some(m=>m!=q&&v.m[m].papel=='gestor');
     if(rota=='remover'){exige(antes,'Integrante não encontrado');exige(outroGestor,'A viagem precisa de um gestor');delete v.m[q];v.ok=v.ok.filter(x=>x!=q);if(v.disp)delete v.disp[q];fecha(v)}
     else{exige(/^[\p{L}\p{N} .!-]{2,24}$/u.test(q),'Apelido de 2 a 24 letras ou números');exige(b.quem?antes:!antes,b.quem?'Integrante não encontrado':'Já é integrante');
       const papel=PAPEIS.includes(b.papel)?b.papel:'naogestor';exige(papel=='gestor'||outroGestor,'A viagem precisa de um gestor');
       let g=txt(b.grupo,30);const igual=Object.values(v.m).find(m=>m.grupo.toLowerCase()==g.toLowerCase());if(g&&igual)g=igual.grupo;
       v.m[q]={nome:antes?antes.nome:txt(b.nome,24),papel,grupo:g,rep:!!b.rep&&!!g};v.ped=v.ped.filter(p=>p!=q)}}
-  else if(rota=='periodo'){exige(eu.rep||eu.papel=='gestor'&&!Object.values(v.m).some(m=>m.rep&&m.grupo.toLowerCase()==eu.grupo.toLowerCase()),'Quem marca é o representante do grupo ou um gestor sem representante');v.disp=v.disp||{};const l=Object.hasOwn(v.disp,k)?v.disp[k]:[];
+  else if(rota=='periodo'){exige(pode('disp')&&Object.hasOwn(v.m,k),'Disponibilidade indisponível');exige(eu.rep||eu.papel=='gestor'&&!Object.values(v.m).some(m=>m.rep&&m.grupo.toLowerCase()==eu.grupo.toLowerCase()),'Quem marca é o representante do grupo ou um gestor sem representante');v.disp=v.disp||{};const l=Object.hasOwn(v.disp,k)?v.disp[k]:[];
     if(b.apagar!==undefined){for(const m in v.disp)if(Object.hasOwn(v.m,m)&&(m==k||eu.rep&&v.m[m].rep&&mesmo(v,m,k)))v.disp[m]=v.disp[m].filter(p=>p.join()!=b.apagar);return{}}
     else{exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');exige(l.length<20,'Limite de 20 períodos');l.push([b.ini,b.fim])}v.disp[k]=l}
-  else if(rota=='datas'){exige(eu.papel=='gestor','Só o gestor define o período');exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');v.ini=b.ini;v.fim=b.fim}
+  else if(rota=='datas'){exige(pode('disp'),'Disponibilidade indisponível');exige(eu.papel=='gestor','Só o gestor define o período');exige(data(b.ini)&&data(b.fim)&&b.fim>=b.ini,'Confira as datas');v.ini=b.ini;v.fim=b.fim}
   else exige(false,'Rota inexistente');
   return{}
 }
