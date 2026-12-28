@@ -32,7 +32,7 @@ const $=s=>document.querySelector(s),e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c
 const br=d=>d.split('-').reverse().join('/'),opt=(o,i)=>Object.keys(o).map(k=>`<option value="${k}">${o[k][i]}</option>`).join('');
 let token='',D,tela='lista',capa='';try{token=localStorage.viagem||''}catch{}
 const erro=m=>{const x=$('#erro');x.textContent=m;x.style.display='block';setTimeout(()=>x.style.display='none',4000)};
-async function api(r,b={}){const x=await fetch('api/'+r,{method:'POST',headers:{Authorization:token},body:JSON.stringify(b)}),j=await x.json();
+async function api(r,b={}){const x=await fetch('api/'+r,{method:'POST',headers:{'X-Token':token},body:JSON.stringify(b)}),j=await x.json();
   if(x.status==401){token='';entrada()}if(!x.ok)throw Error(j.erro);return j}
 const tenta=f=>f().catch(x=>erro(x.message));
 let lis=false,vot=false,cal=false,gest=false,mes='',inicio='',dia='';

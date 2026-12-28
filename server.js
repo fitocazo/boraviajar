@@ -119,9 +119,9 @@ http.createServer((q,r)=>{
   q.on('end',()=>{try{
     const b=JSON.parse(corpo||'{}'),rota=q.url.replace('/api/','');
     if(rota=='entrar')return fim(200,entrar(b,q.headers['x-real-ip']||q.socket.remoteAddress));
-    const t=hash(q.headers.authorization);let k,s;
+    const t=hash(q.headers['x-token']);let k,s;
     for(const n in db.u){s=db.u[n].s.find(x=>x.t==t);if(s){k=n;break}}
     if(!k)return fim(401,{erro:'Entre novamente'});
     const res=api(rota,b,k,s);if(rota!='estado')grava();fim(200,res)
   }catch(e){fim(400,{erro:e.message})}})
-}).listen(PORTA,()=>console.log('Viagens em http://localhost:'+PORTA));
+}).listen(PORTA,()=>console.log('Bora Viajar em http://localhost:'+PORTA));
